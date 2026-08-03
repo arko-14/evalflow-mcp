@@ -1,6 +1,6 @@
 {
   "name": "evalflow-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MCP server for the EvalFlow API — exposes EvalFlow (LLM prompt evaluation) as tools any MCP-capable CLI or AI agent can call.",
   "type": "module",
   "main": "dist/index.js",

@@ -9,13 +9,52 @@ typing commands, you can ask your AI assistant things like *"list my EvalFlow pr
 
 This talks to the EvalFlow HTTP API directly — it does **not** depend on the Rust SDK.
 
+## Sign in once
+
+```bash
+npx evalflow-mcp login
+```
+
+This prints a short code and opens your browser:
+
+```
+  Sign in to EvalFlow
+  ------------------
+  1. Open:  https://eval-flow-taupe.vercel.app/device
+  2. Enter: ZR5F-9NKL
+
+  Waiting for approval (expires in 15 min)...
+```
+
+Approve it in the browser and the server receives a long-lived `ef_live_…` key, saved to
+`~/.evalflow/credentials.json`. **It does not expire.** Every MCP client on the machine picks it
+up — no token to copy, paste, or refresh.
+
+To check or undo:
+
+```bash
+npx evalflow-mcp status   # who am I signed in as?
+npx evalflow-mcp logout   # forget the key on this machine
+```
+
+Revoke a key for good from **Account → API keys** in the EvalFlow dashboard. That kills it
+everywhere immediately.
+
+You can also sign in from inside your assistant — ask it to call `evalflow_login` and it will
+show you the code and wait.
+
 ## Tools
 
-**Public (no token needed):**
+**Auth:**
+- `evalflow_login` — start the browser approval flow
+- `evalflow_auth_status` — check who you're signed in as
+- `evalflow_logout` — forget the local key
+
+**Public (no sign-in needed):**
 - `evalflow_health` — check the API is up
 - `evalflow_public_stats` — total projects / eval runs / users
 
-**Authenticated (needs `EVALFLOW_TOKEN`):**
+**Authenticated:**
 - `evalflow_whoami` — the signed-in user's session
 - `evalflow_list_projects`, `evalflow_get_project`, `evalflow_create_project`
 - `evalflow_list_prompt_versions`
@@ -24,15 +63,19 @@ This talks to the EvalFlow HTTP API directly — it does **not** depend on the R
 
 ## Configuration
 
-Two environment variables:
-
 | Variable | Meaning | Required |
 |---|---|---|
 | `EVALFLOW_API_BASE_URL` | EvalFlow backend URL (defaults to the hosted one) | No |
-| `EVALFLOW_TOKEN` | Your Firebase ID token, sent as a Bearer token | Only for authenticated tools |
+| `EVALFLOW_API_KEY` | An `ef_live_…` key to use instead of the stored one | Only for CI |
+| `EVALFLOW_CLIENT_NAME` | Label shown for this client on your account page | No |
+| `EVALFLOW_CREDENTIALS_PATH` | Override where the key is stored | No |
+| `EVALFLOW_TOKEN` | **Deprecated.** Raw Firebase ID token; expires hourly | No |
 
-The token is the same Firebase ID token the EvalFlow web app uses. See the SDK repo's
-`tools/firebase-token-helper.js` for how to grab yours from a signed-in browser session.
+### CI and containers
+
+There's no browser in CI, so run `evalflow-mcp login` on a normal machine, copy the
+`access_token` out of `~/.evalflow/credentials.json`, and set it as `EVALFLOW_API_KEY`. Give CI
+its own key so you can revoke it without touching your laptop.
 
 ## Install & build
 
@@ -47,28 +90,39 @@ This produces `dist/index.js`, the runnable server.
 
 ### Claude Code
 ```bash
-claude mcp add evalflow -e EVALFLOW_TOKEN=your-firebase-token -- node /absolute/path/to/evalflow-mcp/dist/index.js
+claude mcp add evalflow -- npx -y evalflow-mcp
 ```
 
-### Cursor / Windsurf / Claude Desktop (JSON config)
-Add to the client's MCP config file:
+Then run `npx evalflow-mcp login` once. No token goes in the client config.
 
+### Cursor / Windsurf / Claude Desktop (JSON config)
 ```json
 {
   "mcpServers": {
     "evalflow": {
-      "command": "node",
-      "args": ["/absolute/path/to/evalflow-mcp/dist/index.js"],
-      "env": {
-        "EVALFLOW_API_BASE_URL": "https://evalflow-7vnk.onrender.com",
-        "EVALFLOW_TOKEN": "your-firebase-token"
-      }
+      "command": "npx",
+      "args": ["-y", "evalflow-mcp"]
     }
   }
 }
 ```
 
 Restart the client and the `evalflow_*` tools become available to the assistant.
+
+## How the sign-in works
+
+A standard [RFC 8628](https://datatracker.ietf.org/doc/html/rfc8628) device authorization flow.
+MCP's own OAuth support only covers HTTP-transport servers — this one runs over stdio, so the
+server acts as the OAuth client against EvalFlow directly:
+
+1. The server asks the backend for a device code and a short user code.
+2. You approve the user code in a signed-in browser tab.
+3. The backend mints an `ef_live_…` key bound to your uid and hands it to the polling server, once.
+4. The server stores it and sends it as a Bearer token from then on.
+
+The key is stored server-side as a SHA-256 hash — EvalFlow cannot show it to you again, and a
+database leak doesn't expose usable keys. Minting and revoking keys requires an interactive
+sign-in, so a leaked key cannot mint more of itself.
 
 ## Development
 
