@@ -12,10 +12,13 @@ This talks to the EvalFlow HTTP API directly — it does **not** depend on the R
 ## Sign in once
 
 ```bash
-npx evalflow-mcp login
+npx evalflow-mcp@latest login
 ```
 
-This prints a short code and opens your browser:
+That's the whole setup — `npx` fetches the package, so there is nothing to install first.
+(`@latest` matters only if you have run an older version before; npx caches aggressively.)
+
+It prints a short code and opens your browser:
 
 ```
   Sign in to EvalFlow
@@ -29,6 +32,9 @@ This prints a short code and opens your browser:
 Approve it in the browser and the server receives a long-lived `ef_live_…` key, saved to
 `~/.evalflow/credentials.json`. **It does not expire.** Every MCP client on the machine picks it
 up — no token to copy, paste, or refresh.
+
+**Don't have an EvalFlow account?** The approval page will offer to create one, then return you to
+the code you started with. Your code is held for 15 minutes while you sign up.
 
 To check or undo:
 
@@ -93,7 +99,8 @@ This produces `dist/index.js`, the runnable server.
 claude mcp add evalflow -- npx -y evalflow-mcp
 ```
 
-Then run `npx evalflow-mcp login` once. No token goes in the client config.
+Run `npx evalflow-mcp@latest login` once, either before or after. No token goes in the client
+config, so it is safe to commit and share.
 
 ### Cursor / Windsurf / Claude Desktop (JSON config)
 ```json
