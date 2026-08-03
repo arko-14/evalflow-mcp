@@ -106,7 +106,7 @@ function tool(fn: () => Promise<unknown>): Promise<ToolResult> {
 /** Authenticated calls short-circuit with a sign-in hint when there's no key. */
 const authedTool = (fn: () => Promise<unknown>): Promise<ToolResult> => tool(fn);
 
-const server = new McpServer({ name: "evalflow", version: "0.2.0" });
+const server = new McpServer({ name: "evalflow", version: "0.2.1" });
 
 // ---- Auth tools ----
 
@@ -328,13 +328,23 @@ server.tool(
     )
 );
 
+/**
+ * Set the exit code and let the event loop drain, rather than calling
+ * process.exit(). Forcing an exit right after a fetch aborts libuv on Windows
+ * ("Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)") because undici's
+ * pooled sockets are still closing, which replaces our status code with 127.
+ */
+function finish(code: number): void {
+  process.exitCode = code;
+}
+
 async function main() {
   const command = process.argv[2];
   if (command && !command.startsWith("-")) {
-    process.exit(await runCli(command, BASE_URL));
+    return finish(await runCli(command, BASE_URL));
   }
   if (command === "--help" || command === "-h") {
-    process.exit(await runCli("help", BASE_URL));
+    return finish(await runCli("help", BASE_URL));
   }
 
   const transport = new StdioServerTransport();
@@ -350,5 +360,5 @@ async function main() {
 
 main().catch((err) => {
   console.error("Fatal:", err);
-  process.exit(1);
+  finish(1);
 });
